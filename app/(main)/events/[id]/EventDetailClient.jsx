@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import ReactMarkdown from 'react-markdown'
 
@@ -35,6 +35,25 @@ const sharePaths = [
 export default function EventDetailClient({ event, relatedEvents }) {
   const initialImage = event.images?.length > 0 ? event.images[0] : event.image
   const [currentImage, setCurrentImage] = useState(initialImage)
+  const [lightbox, setLightbox] = useState(false)
+  const touchX = useRef(null)
+  const images = event.images?.length > 0 ? event.images : [event.image]
+  const step = (d) => setCurrentImage(img => images[(images.indexOf(img) + d + images.length) % images.length])
+
+  useEffect(() => {
+    if (!lightbox) return
+    const onKey = (e) => {
+      if (e.key === 'Escape') setLightbox(false)
+      else if (e.key === 'ArrowLeft') step(-1)
+      else if (e.key === 'ArrowRight') step(1)
+    }
+    document.addEventListener('keydown', onKey)
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.body.style.overflow = ''
+    }
+  }, [lightbox])
 
   return (
     <div className="pb-16">
@@ -112,7 +131,7 @@ export default function EventDetailClient({ event, relatedEvents }) {
               {event.images?.length > 0 ? (
                 <div className="mb-8">
                   <div className="mb-4">
-                    <img src={currentImage} alt={event.title} className="w-full h-auto rounded-lg shadow-md object-cover aspect-video" />
+                    <img src={currentImage} alt={event.title} onClick={() => setLightbox(true)} className="w-full h-auto rounded-lg shadow-md object-cover aspect-video cursor-zoom-in" />
                   </div>
                   <div className="flex overflow-x-auto space-x-2 pb-2">
                     {event.images.map((img, index) => (
@@ -128,7 +147,7 @@ export default function EventDetailClient({ event, relatedEvents }) {
                 </div>
               ) : (
                 <div className="mb-8">
-                  <img src={event.image} alt={event.title} className="w-full h-auto rounded-lg shadow-md" />
+                  <img src={event.image} alt={event.title} onClick={() => setLightbox(true)} className="w-full h-auto rounded-lg shadow-md cursor-zoom-in" />
                 </div>
               )}
 
@@ -189,6 +208,29 @@ export default function EventDetailClient({ event, relatedEvents }) {
           </div>
         </div>
       </section>
+
+      {lightbox && (
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center" onClick={() => setLightbox(false)}
+          onTouchStart={e => {
+            // skip swipe while pinching or when page is zoomed in (user is panning)
+            touchX.current = e.touches.length === 1 && (window.visualViewport?.scale ?? 1) <= 1 ? e.touches[0].clientX : null
+          }}
+          onTouchEnd={e => {
+            if (touchX.current === null) return
+            const dx = e.changedTouches[0].clientX - touchX.current
+            if (Math.abs(dx) > 50) step(dx < 0 ? 1 : -1)
+          }}>
+          <img src={currentImage} alt={event.title} className="max-w-[95vw] max-h-[90vh] object-contain" onClick={e => e.stopPropagation()} />
+          <button aria-label="關閉" className="absolute top-4 right-4 text-white text-4xl leading-none p-2" onClick={() => setLightbox(false)}>×</button>
+          {images.length > 1 && (
+            <>
+              <button aria-label="上一張" className="absolute left-2 md:left-6 text-white text-5xl p-4" onClick={e => { e.stopPropagation(); step(-1) }}>‹</button>
+              <button aria-label="下一張" className="absolute right-2 md:right-6 text-white text-5xl p-4" onClick={e => { e.stopPropagation(); step(1) }}>›</button>
+              <div className="absolute bottom-4 text-white/80 text-sm">{images.indexOf(currentImage) + 1} / {images.length}</div>
+            </>
+          )}
+        </div>
+      )}
     </div>
   )
 }
